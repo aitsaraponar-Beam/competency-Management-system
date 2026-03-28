@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Competency Management System</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- ฟอนต์ Noto Sans Thai และ Sarabun -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome สำหรับไอคอน -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- React & ReactDOM (CDN) -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    
+    <!-- Libraries สำหรับกราฟ -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/prop-types/15.8.1/prop-types.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.12.0/Recharts.min.js"></script>
+    
+    <!-- Library สำหรับสร้าง PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <!-- Babel สำหรับแปลภาษา React -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.10/babel.min.js"></script>
+
+    <style>
+        body { font-family: 'Noto Sans Thai', sans-serif; background-color: #f8fafc; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        
+        /* PDF Table Style */
+        .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+        .pdf-table th, .pdf-table td { border: 1px solid black; padding: 4px 6px; line-height: 1.2; }
+        .pdf-table th { background-color: #1e3a8a !important; color: white !important; text-align: center; font-weight: bold; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    </style>
+</head>
+<body>
+    <div id="root">
+        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; color: #3b82f6;">
+            <i class="fas fa-spinner fa-spin fa-3x" style="margin-bottom: 20px;"></i>
+            <h2 style="font-size: 1.5rem; font-weight: bold;">กำลังโหลดระบบ Competency Dashboard...</h2>
+        </div>
+    </div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect, useRef } = React;
+        const { 
+            Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, 
+            BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip: RechartsTooltip, Legend, ResponsiveContainer 
+        } = window.Recharts;
+
+        const T = {
+            th: {
+                appTitle: 'ระบบบริหารสมรรถนะ', companyName: 'My Company',
+                menuOrg: 'ภาพรวมองค์กร', menuTeam: 'วิเคราะห์ระดับทีม', menuIndiv: 'โปรไฟล์พนักงาน', menuSettings: 'ตั้งค่า / นำเข้าข้อมูล',
+                totalEmp: 'พนักงานทั้งหมด', orgOverview: 'ภาพรวมสมรรถนะองค์กร', empAssessed: 'จำนวนพนักงานประเมินแล้ว',
+                avgScore: 'คะแนนเฉลี่ยองค์กร', urgentGap: 'ทักษะที่ควรเร่งพัฒนา (Gap)', deptScores: 'คะแนนเฉลี่ยแยกตามแผนก',
+                coreRadar: 'Core Competency ขององค์กร', teamDrillDown: 'วิเคราะห์ระดับทีม', allDepts: 'ทุกแผนก',
+                empList: 'รายชื่อพนักงาน', search: 'ค้นหาชื่อ หรือ รหัส...', id: 'รหัส', name: 'ชื่อ-นามสกุล',
+                role: 'ตำแหน่ง', dept: 'แผนก', totalScore: 'คะแนนรวม', action: 'จัดการ', viewProfile: 'ดูโปรไฟล์',
+                indivProfile: 'ข้อมูลสมรรถนะรายบุคคล', backToTeam: 'กลับไปหน้ารวมทีม', exportPdf: 'ดาวน์โหลดไฟล์ PDF',
+                radarChart: 'กราฟ 360° Competency', self: 'ประเมินตนเอง', manager: 'หัวหน้าประเมิน', peer: 'เพื่อนร่วมงาน',
+                expected: 'เป้าหมายคาดหวัง', detailedScores: 'ผลประเมินรายด้าน', feedback: 'ข้อเสนอแนะจากหัวหน้า', idp: 'แผนพัฒนาตนเอง (IDP)',
+                settingsGuide: 'การตั้งค่าและนำเข้าข้อมูล', howToUse: 'วิธีการใช้งานระบบ',
+                step1: 'ดาวน์โหลดไฟล์ต้นแบบ (จากปุ่มด้านบน) หรือเตรียมไฟล์ข้อมูลในรูปแบบ CSV',
+                step2: 'ระบบจะดึงชื่อ Competency จาก Header ของ CSV อัตโนมัติ (ขึ้นต้นด้วย Core_ หรือ Func_)',
+                step3: 'อัปโหลดไฟล์ในช่องด้านล่าง ข้อมูลจะอัปเดตไปที่ Dashboard ทันที',
+                uploadBtn: 'อัปโหลดไฟล์ CSV', uploadSuccess: 'นำเข้าข้อมูลสำเร็จ!', currentComps: 'Competency ปัจจุบันในระบบ',
+                coreComps: 'Core Competencies (ทักษะหลัก)', funcComps: 'Functional Competencies (ทักษะสายงาน)',
+                printTeamSummary: 'รายงานสรุปภาพรวมทีม', printReportBy: 'ออกรายงานโดย',
+                sampleTitle: 'ไฟล์ข้อมูลต้นแบบ (Template)', sampleDesc: 'ดาวน์โหลดไฟล์ตัวอย่างข้อมูลพนักงาน 20 คน พร้อมโครงสร้างคอลัมน์ที่ถูกต้อง เพื่อนำไปเปิดแก้ไขใน Excel และนำมาอัปโหลดได้ทันที', downloadSample: 'ดาวน์โหลดไฟล์ต้นแบบ (CSV)'
+            },
+            en: {
+                appTitle: 'Competency System', companyName: 'My Company',
+                menuOrg: 'Org Overview', menuTeam: 'Team Drill-down', menuIndiv: 'Employee Profile', menuSettings: 'Settings / Import',
+                totalEmp: 'Total Employees', orgOverview: 'Organization Overview', empAssessed: 'Employees Assessed',
+                avgScore: 'Org Average Score', urgentGap: 'Critical Skill Gap', deptScores: 'Average Score by Dept',
+                coreRadar: 'Organization Core Competency', teamDrillDown: 'Team Drill-down', allDepts: 'All Departments',
+                empList: 'Employee List', search: 'Search name or ID...', id: 'Emp ID', name: 'Full Name',
+                role: 'Role', dept: 'Department', totalScore: 'Overall Score', action: 'Action', viewProfile: 'View Profile',
+                indivProfile: 'Individual Profile', backToTeam: 'Back to Team', exportPdf: 'Download PDF',
+                radarChart: '360° Competency Radar', self: 'Self', manager: 'Manager', peer: 'Peer',
+                expected: 'Expected', detailedScores: 'Detailed Scores', feedback: 'Manager Feedback', idp: 'Individual Development Plan (IDP)',
+                settingsGuide: 'Settings & Data Import', howToUse: 'How to use',
+                step1: 'Download the template file (from the button above) or prepare data in CSV format.',
+                step2: 'System auto-extracts Competencies from headers (prefix Core_ or Func_).',
+                step3: 'Upload the file below. Dashboard will update instantly.',
+                uploadBtn: 'Upload CSV File', uploadSuccess: 'Data imported successfully!', currentComps: 'Current Competencies in System',
+                coreComps: 'Core Competencies', funcComps: 'Functional Competencies',
+                printTeamSummary: 'Team Summary Report', printReportBy: 'Generated by',
+                sampleTitle: 'Sample Data Template', sampleDesc: 'Download a sample CSV file containing 20 employees with the correct column structure. You can edit this file in Excel and upload it directly.', downloadSample: 'Download Template (CSV)'
+            }
+        };
+
+        const INITIAL_DATA_CSV = `EmpID,Name,Department,Role,Core_ProblemSolving_Self,Core_ProblemSolving_Manager,Core_ProblemSolving_Peer,Core_ProblemSolving_Expected,Core_Communication_Self,Core_Communication_Manager,Core_Communication_Peer,Core_Communication_Expected,Func_SpecificSkill1_Self,Func_SpecificSkill1_Manager,Func_SpecificSkill1_Peer,Func_SpecificSkill1_Expected,Func_SpecificSkill2_Self,Func_SpecificSkill2_Manager,Func_SpecificSkill2_Peer,Func_SpecificSkill2_Expected,Feedback,IDP
+HR-001,กมลวรรณ รักดี,HRD,Manager,4.5,4,4.2,4,5,4.5,4.5,4.5,4.5,4.5,4.5,4.5,4,4,4.2,4.5,มีความเป็นผู้นำสูง จัดการหลักสูตรได้ดี,อบรมเรื่อง Strategic HR
+HR-002,ธีรพล ใจมั่น,HRD,Specialist,3,3.5,3.2,3,4,3,3.5,3.5,3,3.5,3.2,3.5,3,3,3,3.5,ทำงานละเอียดรอบคอบ,เรียนรู้การเขียนแผนการสอนขั้นสูง
+HR-003,นพดล ขยันยิ่ง,HRD,Specialist,4,4,3.8,3,3,3.5,3.2,3.5,4,4,4,3.5,4,3.5,3.8,3.5,กระตือรือร้นในการทำงาน,ฝึกทักษะการเป็นวิทยากรภายใน
+HR-004,พัชราภรณ์ มานะ,HRD,Specialist,3.5,3,3.2,3,4,4,4,3.5,3.5,3.5,3.5,3.5,3,3,3.2,3.5,เข้ากับเพื่อนร่วมงานได้ดีมาก,ศึกษาเรื่อง OKRs Master class
+HR-005,วรวุฒิ เรียนรู้,HRD,Assistant,3,2.5,2.8,3,3,3,3.2,3,2.5,2.5,2.8,3,3,3,3,3,ต้องปรับปรุงทักษะการแก้ปัญหา,ฝึกฝนการใช้ Excel สำหรับงานบุคคล
+HR-006,มณีรัตน์ สร้างสรรค์,HRD,Specialist,4,4.5,4.2,3,4,4,4.2,3.5,4,4,4.2,3.5,4.5,4,4.5,3.5,ความคิดสร้างสรรค์ดีเยี่ยม,ดูงานด้าน Employer Branding
+HR-007,ธนาธิป จัดสรร,HRD,Lead,4.5,4,4.2,4,4,4,4,4.5,4.5,4.5,4.5,4.5,4,4,4.2,4.5,บริหารทีมได้ตามเป้าหมาย,เข้าหลักสูตร Coaching Skills
+SL-001,วิชัย ยอดนักขาย,Sales,Manager,4.5,5,4.8,4.5,5,5,5,4.5,5,5,4.8,4.5,5,4.5,4.8,4.5,ปิดดีลใหญ่ได้สม่ำเสมอ,อบรมเรื่อง Negotiation Master
+SL-002,สมชาย มุ่งมั่น,Sales,Lead,4,4.5,4.2,4,4.5,4,4.2,4.5,4,4,4.2,4.5,4.5,4.5,4.2,4.5,มุ่งมั่นในเป้าหมายมาก,ฝึกทักษะการพยากรณ์ยอดขาย
+SL-003,มาลินี คล่องแคล่ว,Sales,Specialist,3.5,4,3.8,3.5,4,4,4.2,4,4,3.5,3.8,4,3.5,3.5,3.8,4,ประสานงานลูกค้าเก่งมาก,เรียนรู้เทคนิคการขายผ่าน Social Commerce
+SL-004,เกรียงไกร ลุยงาน,Sales,Specialist,4,3.5,3.8,3.5,4,3.5,3.8,4,4,4,4,4,3,3.5,3.2,4,ทุ่มเทให้งานดีเยี่ยม,พัฒนาทักษะการนำเสนอภาษาอังกฤษ
+SL-005,จินตนา เจรจา,Sales,Specialist,3.5,4,4,3.5,4.5,4.5,4.5,4,3.5,4,4,4,4,4,4,4,เจรจาต่อรองได้นุ่มนวล,ศึกษาพฤติกรรมผู้บริโภคยุคใหม่
+SL-006,อำนาจ ตลาดดี,Sales,Specialist,4,4,4,3.5,3.5,3.5,3.5,4,4,4.5,4.2,4,4,4,4,4,เข้าใจสถานการณ์ตลาดดีมาก,เรียนหลักสูตร Digital Marketing สำหรับเซลล์
+SL-007,ดาริกา รักบริการ,Sales,Specialist,3,3.5,3.5,3.5,4,4,4.2,4,3,3.5,3.2,4,3.5,3.5,3.8,4,ดูแลลูกค้าเก่าได้ยอดเยี่ยม,พัฒนาทักษะการเพิ่มยอดขายจากฐานลูกค้าเดิม
+AC-001,สมปอง ตรงเป๊ะ,Accounting,Manager,5,5,4.8,4.5,4,4,4.2,4,5,5,5,4.5,5,5,4.8,4.5,ตรวจสอบบัญชีได้ละเอียดไม่มีที่ติ,ศึกษาเรื่องมาตรฐานบัญชีฉบับใหม่
+AC-002,ประณีต ตัวเลข,Accounting,Specialist,4,4.5,4.2,3.5,3,3,3.2,3.5,4.5,4,4.2,4,4,4,4.2,4,ทำงานไวและถูกต้องมาก,อบรมเรื่องการวางแผนภาษีอากร
+AC-003,กิติมา มาตรฐาน,Accounting,Lead,4.5,4.5,4.2,4,3.5,4,3.8,4,4,4.5,4.2,4.5,4.5,4,4.2,4.5,รักษามาตรฐานความถูกต้องได้ดี,เข้าโปรแกรม Audit Management
+AC-004,สมพร เรียบร้อย,Accounting,Specialist,3.5,3.5,3.8,3.5,3,3,3,3.5,3.5,4,3.8,4,3,3.5,3.2,4,เอกสารจัดเก็บได้เป็นระเบียบ,เรียนการใช้โปรแกรมบัญชี ERP ขั้นสูง
+AC-005,อารีรัตน์ รอบคอบ,Accounting,Specialist,4,4,4.2,3.5,3.5,3.5,3.5,3.5,4,4,4,4,4,4,4,4,มีความรอบคอบสูงมาก,ศึกษาเรื่อง Internal Control
+AC-006,ณรงค์ ยื่นภาษี,Accounting,Specialist,3.5,3,3.2,3.5,3,3.5,3.2,3.5,4,4.5,4.2,4,3,3,3.2,4,เชี่ยวชาญเรื่องการยื่นภาษี,อบรมเทคนิคการลดหย่อนภาษีนิติบุคคล`;
+
+        // CSV Parser
+        const parseCSV = (csvText) => {
+            let cleanText = csvText.replace(String.fromCharCode(65279), "").trim();
+            const lines = cleanText.split(/\r?\n/);
+            if (lines.length < 2) return [];
+            
+            const firstLine = lines[0];
+            const delimiter = firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',';
+
+            const splitLine = (line) => {
+                const parts = [];
+                let current = '';
+                let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const char = line[i];
+                    if (char === '"') inQuotes = !inQuotes;
+                    else if (char === delimiter && !inQuotes) {
+                        parts.push(current.trim());
+                        current = '';
+                    } else {
+                        current += char;
+                    }
+                }
+                parts.push(current.trim());
+                return parts;
+            };
+
+            const headers = splitLine(lines[0]);
+            const employees = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i].trim()) continue;
+                const values = splitLine(lines[i]);
+                
+                let emp = { competencies: [] };
+                let compMap = {};
+
+                headers.forEach((header, index) => {
+                    const val = values[index] || '';
+                    const cleanHeader = header.trim();
+                    if (['EmpID', 'Name', 'Department', 'Role', 'Feedback', 'IDP'].includes(cleanHeader)) {
+                        emp[cleanHeader === 'EmpID' ? 'id' : cleanHeader.toLowerCase()] = val;
+                    } else if (cleanHeader.includes('_')) {
+                        const parts = cleanHeader.split('_');
+                        if (parts.length >= 3) {
+                            const type = parts[0]; 
+                            const name = parts[1]; 
+                            const rater = parts[2].toLowerCase(); 
+                            if (!compMap[name]) compMap[name] = { subject: name, type: type, self:0, manager:0, peer:0, expected:0 };
+                            compMap[name][rater] = parseFloat(val) || 0;
+                        }
+                    }
+                });
+
+                if (emp.id) {
+                    emp.competencies = Object.values(compMap);
+                    const totalScore = emp.competencies.reduce((acc, curr) => acc + curr.manager, 0);
+                    emp.overallScore = emp.competencies.length > 0 ? parseFloat((totalScore / emp.competencies.length).toFixed(1)) : 0;
+                    employees.push(emp);
+                }
+            }
+            return employees;
+        };
+
+        function CompetencySystem() {
+            const [lang, setLang] = useState('th');
+            const t = T[lang];
+            const [currentView, setCurrentView] = useState('org');
+            const [selectedDept, setSelectedDept] = useState('All');
+            const [selectedEmpId, setSelectedEmpId] = useState(null);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [employees, setEmployees] = useState([]);
+            const [uploadStatus, setUploadStatus] = useState(null);
+            const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+            const fileInputRef = useRef(null);
+
+            useEffect(() => {
+                setEmployees(parseCSV(INITIAL_DATA_CSV));
+            }, []);
+
+            const departments = useMemo(() => [...new Set(employees.map(e => e.department))], [employees]);
+            const allCompetencies = useMemo(() => {
+                const cores = new Set(), funcs = new Set();
+                employees.forEach(emp => {
+                    emp.competencies.forEach(c => {
+                        if (c.type === 'Core') cores.add(c.subject);
+                        if (c.type === 'Func') funcs.add(c.subject);
+                    });
+                });
+                return { core: Array.from(cores), func: Array.from(funcs) };
+            }, [employees]);
+
+            const orgStats = useMemo(() => {
+                const total = employees.length;
+                if (total === 0) return { total: 0, avgScore: 0, topGapComp: '-' };
+                const avgScore = (employees.reduce((acc, emp) => acc + emp.overallScore, 0) / total).toFixed(1);
+                let maxGap = -999, topGapComp = '-';
+                [...allCompetencies.core, ...allCompetencies.func].forEach(comp => {
+                    let totalGap = 0;
+                    employees.forEach(emp => {
+                        const cData = emp.competencies.find(c => c.subject === comp);
+                        if (cData) totalGap += (cData.expected - cData.manager);
+                    });
+                    if (totalGap > maxGap && totalGap > 0) { maxGap = totalGap; topGapComp = comp; }
+                });
+                return { total, avgScore, topGapComp };
+            }, [employees, allCompetencies]);
+
+            const orgRadarData = useMemo(() => {
+                if (employees.length === 0) return [];
+                const compAverages = {};
+                allCompetencies.core.forEach(comp => { compAverages[comp] = { subject: comp, manager: 0, expected: 0, count: 0 }; });
+                employees.forEach(emp => {
+                    emp.competencies.filter(c => c.type === 'Core').forEach(c => {
+                        compAverages[c.subject].manager += c.manager;
+                        compAverages[c.subject].expected += c.expected;
+                        compAverages[c.subject].count += 1;
+                    });
+                });
+                return Object.values(compAverages).map(c => ({
+                    subject: c.subject,
+                    manager: parseFloat((c.manager / (c.count || 1)).toFixed(1)),
+                    expected: parseFloat((c.expected / (c.count || 1)).toFixed(1))
+                }));
+            }, [employees, allCompetencies]);
+
+            const deptData = useMemo(() => {
+                return departments.map(dept => {
+                    const emps = employees.filter(e => e.department === dept);
+                    const avg = emps.reduce((acc, e) => acc + e.overallScore, 0) / (emps.length || 1);
+                    return { name: dept, score: parseFloat(avg.toFixed(1)) };
+                });
+            }, [departments, employees]);
+
+            // **แก้ไขเพิ่มเติม: เรียงลำดับคะแนนรวมจากมากไปน้อย**
+            const filteredEmployees = useMemo(() => {
+                const filtered = employees.filter(emp => {
+                    const matchDept = selectedDept === 'All' || emp.department === selectedDept;
+                    const matchSearch = emp.name.includes(searchTerm) || emp.id.includes(searchTerm);
+                    return matchDept && matchSearch;
+                });
+                
+                // เรียงคะแนนรวม (overallScore) จากมากไปน้อย
+                return filtered.sort((a, b) => b.overallScore - a.overallScore);
+            }, [selectedDept, searchTerm, employees]);
+
+            const selectedEmployee = useMemo(() => employees.find(e => e.id === selectedEmpId) || employees[0], [selectedEmpId, employees]);
+
+            const handleExportPDF = async (elementId, filenamePrefix) => {
+                const element = document.getElementById(elementId);
+                if (!element) return;
+                setIsGeneratingPdf(true);
+                const opt = {
+                    margin:       [25.4, 25.4, 25.4, 25.4],
+                    filename:     `${filenamePrefix}.pdf`,
+                    image:        { type: 'jpeg', quality: 1 },
+                    html2canvas:  { scale: 2, useCORS: true, letterRendering: true },
+                    jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak:    { mode: ['css', 'legacy'] }
+                };
+                try {
+                    await window.html2pdf().set(opt).from(element).save();
+                } catch (error) {
+                    console.error("PDF Export Error", error);
+                } finally {
+                    setIsGeneratingPdf(false);
+                }
+            };
+
+            const handleFileUpload = (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const parsedData = parseCSV(e.target.result);
+                            if (parsedData.length > 0) {
+                                setEmployees(parsedData);
+                                setUploadStatus({ type: 'success', message: `${t.uploadSuccess} (พบข้อมูล ${parsedData.length} คน)` });
+                            } else {
+                                setUploadStatus({ type: 'error', message: 'ไม่พบข้อมูล หรือรูปแบบคอลัมน์ไม่ถูกต้อง' });
+                            }
+                        } catch (err) {
+                            setUploadStatus({ type: 'error', message: 'ไม่สามารถอ่านไฟล์ได้' });
+                        }
+                        setTimeout(() => setUploadStatus(null), 5000);
+                    };
+                    reader.readAsText(file, 'UTF-8');
+                }
+                event.target.value = null;
+            };
+
+            const handleDownloadSample = () => {
+                const bom = '\uFEFF'; 
+                const blob = new Blob([bom + INITIAL_DATA_CSV], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', 'Competency_Sample_Data.csv');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            const Sidebar = () => (
+                <div className="w-64 bg-slate-900 text-white min-h-screen p-5 flex flex-col shadow-xl z-10 relative shrink-0">
+                    <div className="mb-8 flex items-center gap-3">
+                        <div className="bg-blue-600 p-2 rounded-lg"><i className="fas fa-award text-xl text-white"></i></div>
+                        <div>
+                            <h1 className="font-bold text-lg leading-tight tracking-wide">{t.companyName}</h1>
+                            <p className="text-xs text-blue-300 font-medium">Competency System</p>
+                        </div>
+                    </div>
+                    <nav className="flex-1 space-y-2">
+                        <button onClick={() => setCurrentView('org')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 font-medium ${currentView === 'org' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}><i className="fas fa-chart-bar w-5 text-center"></i> {t.menuOrg}</button>
+                        <button onClick={() => setCurrentView('team')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 font-medium ${currentView === 'team' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}><i className="fas fa-users w-5 text-center"></i> {t.menuTeam}</button>
+                        <button onClick={() => setCurrentView('individual')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 font-medium ${currentView === 'individual' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}><i className="fas fa-user w-5 text-center"></i> {t.menuIndiv}</button>
+                        <button onClick={() => setCurrentView('settings')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 font-medium ${currentView === 'settings' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}><i className="fas fa-cog w-5 text-center"></i> {t.menuSettings}</button>
+                    </nav>
+                    <div className="mt-auto space-y-4">
+                        <div className="flex items-center justify-between p-3 bg-slate-800 rounded-lg">
+                            <div className="flex items-center gap-2 text-sm text-slate-300"><i className="fas fa-globe"></i> Language</div>
+                            <div className="flex bg-slate-900 rounded-md p-1">
+                                <button onClick={() => setLang('th')} className={`px-2 py-1 text-xs rounded ${lang === 'th' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>TH</button>
+                                <button onClick={() => setLang('en')} className={`px-2 py-1 text-xs rounded ${lang === 'en' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>EN</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+
+            const OrgDashboard = () => (
+                <div className="p-8 space-y-6 bg-[#f8fafc] min-h-full animate-fade-in w-full">
+                    <h2 className="text-2xl font-bold text-slate-800 mb-6 flex items-center gap-2"><i className="fas fa-chart-bar text-blue-600"></i> {t.orgOverview}</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-5 transition-transform hover:-translate-y-1">
+                            <div className="p-4 bg-blue-50 text-blue-600 rounded-xl"><i className="fas fa-users text-3xl"></i></div>
+                            <div><p className="text-sm text-slate-500 font-medium mb-1">{t.empAssessed}</p><p className="text-3xl font-bold text-slate-800">{orgStats.total}</p></div>
+                        </div>
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-5 transition-transform hover:-translate-y-1">
+                            <div className="p-4 bg-emerald-50 text-emerald-600 rounded-xl"><i className="fas fa-arrow-trend-up text-3xl"></i></div>
+                            <div><p className="text-sm text-slate-500 font-medium mb-1">{t.avgScore}</p><p className="text-3xl font-bold text-slate-800">{orgStats.avgScore} <span className="text-sm font-normal text-slate-400">/ 5.0</span></p></div>
+                        </div>
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-yellow-200 bg-yellow-50/30 flex items-center gap-5 transition-transform hover:-translate-y-1">
+                            <div className="p-4 bg-yellow-100 text-yellow-700 rounded-xl"><i className="fas fa-exclamation-triangle text-3xl"></i></div>
+                            <div><p className="text-sm text-yellow-700 font-medium mb-1">{t.urgentGap}</p><p className="text-xl font-bold text-slate-800">{orgStats.topGapComp}</p></div>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2"><i className="fas fa-briefcase text-blue-500"></i> {t.deptScores}</h3>
+                            <div className="h-72">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={deptData} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+                                        <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#e2e8f0" />
+                                        <XAxis type="number" domain={[0, 5]} tick={{fill: '#64748b'}} />
+                                        <YAxis dataKey="name" type="category" width={120} tick={{fontSize: 12, fill: '#475569', fontWeight: 500}} />
+                                        <RechartsTooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
+                                        <Bar dataKey="score" fill="#3b82f6" radius={[0, 6, 6, 0]} barSize={28} name={t.avgScore} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2"><i className="fas fa-award text-emerald-500"></i> {t.coreRadar}</h3>
+                            <div className="h-72">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <RadarChart cx="50%" cy="50%" outerRadius="70%" data={orgRadarData}>
+                                        <PolarGrid stroke="#cbd5e1" />
+                                        <PolarAngleAxis dataKey="subject" tick={{fontSize: 12, fill: '#334155', fontWeight: 600}} />
+                                        <PolarRadiusAxis angle={30} domain={[0, 5]} tick={{fontSize: 10, fill: '#94a3b8'}} />
+                                        <Radar name={t.avgScore} dataKey="manager" stroke="#3b82f6" strokeWidth={2} fill="#3b82f6" fillOpacity={0.4} />
+                                        <Radar name={t.expected} dataKey="expected" stroke="#10b981" strokeWidth={2} fill="none" strokeDasharray="4 4" />
+                                        <Legend wrapperStyle={{fontSize: '13px', paddingTop: '10px'}} />
+                                        <RechartsTooltip />
+                                    </RadarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+
+            const TeamDashboard = () => {
+                const teamRadarData = useMemo(() => {
+                    if (filteredEmployees.length === 0) return [];
+                    const compAverages = {};
+                    [...allCompetencies.core, ...allCompetencies.func].forEach(comp => {
+                        compAverages[comp] = { subject: comp, manager: 0, expected: 0, count: 0 };
+                    });
+                    filteredEmployees.forEach(emp => {
+                        emp.competencies.forEach(c => {
+                            compAverages[c.subject].manager += c.manager;
+                            compAverages[c.subject].expected += c.expected;
+                            compAverages[c.subject].count += 1;
+                        });
+                    });
+                    return Object.values(compAverages).filter(c => c.count > 0).map(c => ({
+                        subject: c.subject, manager: parseFloat((c.manager / c.count).toFixed(1)), expected: parseFloat((c.expected / c.count).toFixed(1))
+                    }));
+                }, [filteredEmployees, allCompetencies]);
+
+                return (
+                    <div className="p-8 space-y-6 bg-[#f8fafc] min-h-full animate-fade-in w-full">
+                        <div className="flex justify-between items-center mb-6">
+                            <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><i className="fas fa-users text-blue-600"></i> {t.teamDrillDown}</h2>
+                            <div className="flex gap-3">
+                                <select className="px-4 py-2 border border-slate-300 rounded-lg bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium text-slate-700" value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)}>
+                                    <option value="All">{t.allDepts}</option>
+                                    {departments.map(d => <option key={d} value={d}>{d}</option>)}
+                                </select>
+                                <button onClick={() => handleExportPDF('hidden-team-pdf', 'TeamReport_' + selectedDept)} disabled={isGeneratingPdf} className={`flex items-center gap-2 px-5 py-2.5 text-white rounded-lg shadow-md font-medium transition-colors ${isGeneratingPdf ? 'bg-blue-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'}`}>
+                                    {isGeneratingPdf ? <><i className="fas fa-spinner fa-spin"></i> กำลังสร้าง PDF...</> : <><i className="fas fa-download"></i> {t.exportPdf}</>}
+                                </button>
+                            </div>
+                        </div>
+                        {selectedDept !== 'All' && (
+                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 mb-6">
+                                <h3 className="text-lg font-bold text-slate-800 mb-2 text-center">Team Average Competency</h3>
+                                <div className="h-80"><ResponsiveContainer width="100%" height="100%"><RadarChart cx="50%" cy="50%" outerRadius="75%" data={teamRadarData}><PolarGrid stroke="#cbd5e1" /><PolarAngleAxis dataKey="subject" tick={{fontSize: 11, fill: '#334155'}} /><PolarRadiusAxis angle={30} domain={[0, 5]} tick={{fontSize: 10}} /><Radar name="Team Avg Score" dataKey="manager" stroke="#3b82f6" strokeWidth={2} fill="#3b82f6" fillOpacity={0.4} /><Radar name="Team Expected" dataKey="expected" stroke="#10b981" strokeWidth={2} fill="none" strokeDasharray="4 4" /><Legend wrapperStyle={{fontSize: '12px'}} /><RechartsTooltip /></RadarChart></ResponsiveContainer></div>
+                            </div>
+                        )}
+                        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                                <h3 className="font-bold text-slate-700">{t.empList}</h3>
+                                <div className="relative w-64"><i className="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i><input type="text" placeholder={t.search} className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead><tr className="bg-white text-sm text-slate-500 border-b border-slate-200"><th className="p-4 font-semibold">{t.id}</th><th className="p-4 font-semibold">{t.name}</th><th className="p-4 font-semibold">{t.role}</th><th className="p-4 font-semibold">{t.dept}</th><th className="p-4 font-semibold text-center">{t.totalScore}</th><th className="p-4 font-semibold text-center">{t.action}</th></tr></thead>
+                                    <tbody>{filteredEmployees.map((emp) => (<tr key={emp.id} className="border-b border-slate-100 hover:bg-blue-50/50 transition-colors"><td className="p-4 text-sm text-slate-600 font-medium">{emp.id}</td><td className="p-4 text-sm font-bold text-slate-800">{emp.name}</td><td className="p-4 text-sm text-slate-600">{emp.role}</td><td className="p-4 text-sm text-slate-600"><span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium border border-slate-200">{emp.department}</span></td><td className="p-4 text-center"><span className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold border ${emp.overallScore >= 4 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : emp.overallScore >= 3 ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-yellow-50 text-yellow-700 border-yellow-200'}`}>{emp.overallScore.toFixed(1)}</span></td><td className="p-4 text-center"><button onClick={() => { setSelectedEmpId(emp.id); setCurrentView('individual'); }} className="text-blue-600 hover:text-blue-800 text-sm font-medium flex items-center justify-center gap-1 mx-auto bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors">{t.viewProfile} <i className="fas fa-chevron-right text-[10px]"></i></button></td></tr>))}</tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* HIDDEN PDF TEMPLATE FOR TEAM */}
+                        <div style={{ position: 'absolute', top: '-10000px', left: '-10000px', zIndex: -100 }}>
+                            <div id="hidden-team-pdf" style={{ width: '159.2mm', backgroundColor: 'white', fontFamily: "'Sarabun', sans-serif", color: 'black', boxSizing: 'border-box' }}>
+                                <div style={{ textAlign: 'center', marginBottom: '8px' }}><div style={{ fontSize: '14pt', fontWeight: 'bold' }}>รายงานภาพรวมสมรรถนะระดับทีม (Team Competency Summary)</div><div style={{ fontSize: '12pt', color: '#475569' }}>{t.companyName}</div></div>
+                                <hr style={{ borderTop: '1.5px solid black', marginBottom: '15px' }} />
+                                <div style={{ fontSize: '12pt', marginBottom: '15px', lineHeight: '1.5' }}><strong>แผนก (Department):</strong> {selectedDept === 'All' ? t.allDepts : selectedDept}<br/><strong>จำนวนพนักงาน:</strong> {filteredEmployees.length} คน</div>
+                                {selectedDept !== 'All' && teamRadarData.length > 0 && (
+                                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px', border: '1px solid #ccc', background: '#fafafa', borderRadius: '4px' }}>
+                                        <RadarChart width={450} height={250} cx="50%" cy="50%" outerRadius="75%" data={teamRadarData}><PolarGrid stroke="#cbd5e1" /><PolarAngleAxis dataKey="subject" tick={{fontSize: 12, fill: '#000', fontFamily: 'Sarabun'}} /><PolarRadiusAxis angle={30} domain={[0, 5]} tick={{fontSize: 10}} /><Radar name="Team Avg Score" dataKey="manager" stroke="#3b82f6" strokeWidth={2} fill="#3b82f6" fillOpacity={0.4} isAnimationActive={false} /><Radar name="Team Expected" dataKey="expected" stroke="#10b981" strokeWidth={2} fill="none" strokeDasharray="4 4" isAnimationActive={false} /><Legend wrapperStyle={{fontSize: '10pt', paddingTop: '5px', fontFamily: 'Sarabun'}} /></RadarChart>
+                                    </div>
+                                )}
+                                <div style={{ fontSize: '14pt', fontWeight: 'bold', marginBottom: '10px' }}>รายชื่อพนักงานและคะแนนประเมิน</div>
+                                <table className="pdf-table" style={{ fontSize: '11pt' }}>
+                                    <thead>
+                                        {/* แก้ไขสัดส่วนหัวตาราง PDF Team ให้สมดุล */}
+                                        <tr>
+                                            <th style={{ width: '15%', padding: '4px' }}>{t.id}</th>
+                                            <th style={{ width: '35%', textAlign: 'left', padding: '4px' }}>{t.name}</th>
+                                            <th style={{ width: '25%', textAlign: 'left', padding: '4px' }}>{t.role}</th>
+                                            <th style={{ width: '25%', padding: '4px', whiteSpace: 'nowrap' }}>คะแนนรวม</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredEmployees.map((emp) => {
+                                            // เพิ่มโค้ดกำหนดสีคะแนนให้ตรงกับ UI
+                                            const isHigh = emp.overallScore >= 4;
+                                            const isMed = emp.overallScore >= 3 && emp.overallScore < 4;
+                                            const bgColor = isHigh ? '#ecfdf5' : (isMed ? '#eff6ff' : '#fefce8');
+                                            const textColor = isHigh ? '#047857' : (isMed ? '#1d4ed8' : '#a16207');
+                                            const borderColor = isHigh ? '#a7f3d0' : (isMed ? '#bfdbfe' : '#fef08a');
+                                            
+                                            return (
+                                                <tr key={emp.id}>
+                                                    <td style={{ textAlign: 'center' }}>{emp.id}</td>
+                                                    <td>{emp.name}</td>
+                                                    <td>{emp.role}</td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        {/* แสดงผลสีคะแนนแบบ Badge เหมือนใน UI */}
+                                                        <span style={{
+                                                            display: 'inline-block',
+                                                            backgroundColor: bgColor,
+                                                            color: textColor,
+                                                            border: `1px solid ${borderColor}`,
+                                                            padding: '2px 8px',
+                                                            borderRadius: '12px',
+                                                            fontWeight: 'bold',
+                                                            fontSize: '10pt'
+                                                        }}>
+                                                            {emp.overallScore.toFixed(1)}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const IndividualProfile = () => {
+                if (!selectedEmployee) return null;
+                return (
+                    <div className="p-8 space-y-6 bg-[#f8fafc] min-h-screen animate-fade-in w-full">
+                        <div className="flex justify-between items-center mb-6">
+                            <div><button onClick={() => setCurrentView('team')} className="text-slate-500 text-sm flex items-center gap-1 hover:text-blue-600 mb-2 font-medium transition-colors"><i className="fas fa-chevron-left"></i> {t.backToTeam}</button><h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><i className="fas fa-user text-blue-600"></i> {t.indivProfile}</h2></div>
+                            <button onClick={() => handleExportPDF('hidden-indiv-pdf', 'Profile_' + selectedEmployee.id)} disabled={isGeneratingPdf} className={`flex items-center gap-2 px-5 py-2.5 text-white rounded-lg shadow-md font-medium transition-colors ${isGeneratingPdf ? 'bg-blue-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'}`}>
+                                {isGeneratingPdf ? <><i className="fas fa-spinner fa-spin"></i> กำลังสร้าง PDF...</> : <><i className="fas fa-download"></i> {t.exportPdf}</>}
+                            </button>
+                        </div>
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row gap-6 items-start md:items-center relative overflow-hidden">
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-bl-full z-0"></div><div className="w-24 h-24 bg-gradient-to-br from-blue-100 to-blue-200 text-blue-700 rounded-full flex items-center justify-center text-3xl font-bold shrink-0 border-4 border-white shadow-sm z-10">{selectedEmployee.name.charAt(0)}</div>
+                            <div className="flex-1 z-10"><h3 className="text-3xl font-bold text-slate-800 mb-1">{selectedEmployee.name}</h3><p className="text-slate-500 mb-4 font-medium">{selectedEmployee.id} • {selectedEmployee.role}</p><div className="flex flex-wrap gap-3"><span className="px-4 py-1.5 bg-slate-100 text-slate-700 rounded-full text-sm flex items-center gap-2 font-medium border border-slate-200"><i className="fas fa-briefcase text-slate-500"></i> {selectedEmployee.department}</span><span className="px-4 py-1.5 bg-blue-50 text-blue-700 rounded-full text-sm flex items-center gap-2 font-bold border border-blue-100"><i className="fas fa-award"></i> {t.totalScore}: {selectedEmployee.overallScore.toFixed(1)} / 5.0</span></div></div>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200"><h4 className="text-lg font-bold text-slate-800 mb-4 border-b pb-3 border-slate-100 flex items-center gap-2"><div className="w-2 h-6 bg-blue-500 rounded-full"></div> {t.radarChart}</h4><div className="h-80"><ResponsiveContainer width="100%" height="100%"><RadarChart cx="50%" cy="50%" outerRadius="70%" data={selectedEmployee.competencies}><PolarGrid stroke="#e2e8f0" /><PolarAngleAxis dataKey="subject" tick={{fontSize: 12, fill: '#475569', fontWeight: 500}} /><PolarRadiusAxis angle={30} domain={[0, 5]} tick={{fontSize: 10, fill: '#94a3b8'}} /><Radar name={t.self} dataKey="self" stroke="#94a3b8" strokeWidth={1.5} fill="#94a3b8" fillOpacity={0.1} /><Radar name={t.manager} dataKey="manager" stroke="#3b82f6" strokeWidth={2} fill="#3b82f6" fillOpacity={0.4} /><Radar name={t.peer} dataKey="peer" stroke="#10b981" strokeWidth={1.5} fill="#10b981" fillOpacity={0.1} /><Radar name={t.expected} dataKey="expected" stroke="#f59e0b" strokeWidth={2} fill="none" strokeDasharray="4 4" /><Legend wrapperStyle={{fontSize: '12px', paddingTop: '15px'}} /><RechartsTooltip /></RadarChart></ResponsiveContainer></div></div>
+                            <div className="space-y-6">
+                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200"><h4 className="text-lg font-bold text-slate-800 mb-4 border-b pb-3 border-slate-100 flex items-center gap-2"><i className="fas fa-file-alt text-emerald-500"></i> {t.detailedScores}</h4><div className="space-y-4 max-h-48 overflow-y-auto pr-3 custom-scrollbar">{selectedEmployee.competencies.map((comp, idx) => { const gap = (comp.manager - comp.expected).toFixed(1); const isPositive = gap >= 0; return (<div key={idx} className="flex items-center justify-between text-sm group"><span className="font-semibold text-slate-700 w-1/3 truncate" title={comp.subject}>{comp.type === 'Core' ? <span className="text-blue-500 text-xs mr-1">[C]</span> : <span className="text-emerald-500 text-xs mr-1">[F]</span>}{comp.subject}</span><div className="flex-1 mx-4 h-2.5 bg-slate-100 rounded-full overflow-hidden relative border border-slate-200"><div className="absolute top-0 left-0 h-full bg-blue-500 rounded-full transition-all duration-500" style={{ width: `${(comp.manager / 5) * 100}%` }}></div><div className="absolute top-0 w-1 h-full bg-amber-500 z-10" style={{ left: `${(comp.expected / 5) * 100}%` }}></div></div><span className="w-16 text-right font-bold text-slate-800 bg-slate-50 px-2 py-1 rounded">{comp.manager} <span className={`text-[10px] ml-1 ${isPositive ? 'text-emerald-600' : 'text-red-500'}`}>({isPositive ? '+':''}{gap})</span></span></div>);})}</div></div>
+                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 relative overflow-hidden"><div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div><h4 className="text-lg font-bold text-slate-800 mb-3">{t.feedback}</h4><p className="text-slate-600 text-sm leading-relaxed mb-5 italic bg-slate-50 p-4 rounded-xl border border-slate-100">"{selectedEmployee.feedback}"</p><h5 className="font-bold text-slate-800 text-sm mb-2">{t.idp}:</h5><div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 text-sm text-emerald-800 font-medium">{selectedEmployee.idp}</div></div>
+                            </div>
+                        </div>
+
+                        {/* HIDDEN PDF TEMPLATE FOR INDIVIDUAL */}
+                        <div style={{ position: 'absolute', top: '-10000px', left: '-10000px', zIndex: -100 }}>
+                            <div id="hidden-indiv-pdf" style={{ width: '159.2mm', backgroundColor: 'white', fontFamily: "'Sarabun', sans-serif", color: 'black', boxSizing: 'border-box' }}>
+                                <div style={{ textAlign: 'center', marginBottom: '8px' }}><div style={{ fontSize: '14pt', fontWeight: 'bold' }}>รายงานผลการประเมินสมรรถนะบุคลากร</div><div style={{ fontSize: '12pt', color: '#475569' }}>Competency Assessment Report - {t.companyName}</div></div>
+                                <hr style={{ borderTop: '1.5px solid black', marginBottom: '15px' }} />
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '12pt', marginBottom: '15px', borderBottom: '1px dashed #94a3b8', paddingBottom: '12px' }}><div><strong>ชื่อ-นามสกุล:</strong> {selectedEmployee.name}</div><div><strong>รหัสพนักงาน:</strong> {selectedEmployee.id}</div><div><strong>แผนก:</strong> {selectedEmployee.department}</div><div><strong>ตำแหน่ง:</strong> {selectedEmployee.role}</div><div><strong>รอบการประเมิน:</strong> Q3 / 2026</div><div><strong>คะแนนรวมเฉลี่ย:</strong> <span style={{ fontSize: '14pt', fontWeight: 'bold' }}>{selectedEmployee.overallScore.toFixed(1)} / 5.0</span></div></div>
+                                <div style={{ display: 'flex', justifyContent: 'center', border: '1px solid #ccc', background: '#fafafa', borderRadius: '4px', marginBottom: '20px' }}><RadarChart width={450} height={250} cx="50%" cy="50%" outerRadius="75%" data={selectedEmployee.competencies}><PolarGrid stroke="#cbd5e1" /><PolarAngleAxis dataKey="subject" tick={{fontSize: 12, fill: '#000', fontFamily: 'Sarabun'}} /><PolarRadiusAxis angle={30} domain={[0, 5]} tick={{fontSize: 10}} /><Radar name={t.self} dataKey="self" stroke="#94a3b8" strokeWidth={1.5} fill="#94a3b8" fillOpacity={0.1} isAnimationActive={false} /><Radar name={t.manager} dataKey="manager" stroke="#3b82f6" strokeWidth={2} fill="#3b82f6" fillOpacity={0.4} isAnimationActive={false} /><Radar name={t.peer} dataKey="peer" stroke="#10b981" strokeWidth={1.5} fill="#10b981" fillOpacity={0.1} isAnimationActive={false} /><Radar name={t.expected} dataKey="expected" stroke="#f59e0b" strokeWidth={2} fill="none" strokeDasharray="4 4" isAnimationActive={false} /><Legend wrapperStyle={{fontSize: '10pt', paddingTop: '5px', fontFamily: 'Sarabun'}} /></RadarChart></div>
+                                <div style={{ fontSize: '14pt', fontWeight: 'bold', marginBottom: '10px' }}>รายละเอียดผลประเมินรายด้าน (Detailed Scores)</div>
+                                <table className="pdf-table" style={{ fontSize: '11pt' }}>
+                                    <thead><tr><th style={{ width: '36%', textAlign: 'left', padding: '4px' }}>หัวข้อสมรรถนะ<br/>(Competency)</th><th style={{ width: '16%', padding: '4px' }}>ประเมิน<br/>ตนเอง</th><th style={{ width: '16%', padding: '4px' }}>หัวหน้า<br/>ประเมิน</th><th style={{ width: '16%', padding: '4px' }}>เป้าหมาย<br/>คาดหวัง</th><th style={{ width: '16%', padding: '4px' }}>ส่วนต่าง<br/>(Gap)</th></tr></thead>
+                                    <tbody>{selectedEmployee.competencies.map((comp, idx) => { const gap = (comp.manager - comp.expected).toFixed(1); const isPos = gap >= 0; return (<tr key={idx}><td><strong>[{comp.type}]</strong> {comp.subject}</td><td style={{ textAlign: 'center' }}>{comp.self.toFixed(1)}</td><td style={{ textAlign: 'center', fontWeight: 'bold' }}>{comp.manager.toFixed(1)}</td><td style={{ textAlign: 'center' }}>{comp.expected.toFixed(1)}</td><td style={{ textAlign: 'center', fontWeight: 'bold', color: isPos ? '#16a34a' : '#dc2626' }}>{isPos ? '+' : ''}{gap}</td></tr>); })}</tbody>
+                                </table>
+                                <div style={{ fontSize: '14pt', fontWeight: 'bold', marginBottom: '8px' }}>ข้อเสนอแนะจากหัวหน้า (Manager Feedback)</div><div style={{ border: '1px solid black', padding: '10px', minHeight: '40px', marginBottom: '15px', fontSize: '12pt' }}>{selectedEmployee.feedback}</div>
+                                <div style={{ fontSize: '14pt', fontWeight: 'bold', marginBottom: '8px' }}>แผนพัฒนาตนเอง (IDP)</div><div style={{ border: '1px solid black', padding: '10px', minHeight: '40px', fontSize: '12pt' }}>{selectedEmployee.idp}</div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const SettingsView = () => (
+                <div className="p-8 space-y-6 bg-[#f8fafc] min-h-full animate-fade-in w-full">
+                    <h2 className="text-2xl font-bold text-slate-800 mb-6 flex items-center gap-2"><i className="fas fa-cog text-blue-600"></i> {t.settingsGuide}</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        
+                        <div className="bg-blue-50 p-6 rounded-2xl shadow-sm border border-blue-100 md:col-span-2">
+                            <h3 className="text-lg font-bold text-blue-800 mb-2 flex items-center gap-2"><i className="fas fa-file-excel"></i> {t.sampleTitle}</h3>
+                            <p className="text-sm text-blue-700 mb-4">{t.sampleDesc}</p>
+                            <button onClick={handleDownloadSample} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-medium">
+                                <i className="fas fa-download"></i> {t.downloadSample}
+                            </button>
+                        </div>
+
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2"><i className="fas fa-info-circle text-blue-500"></i> {t.howToUse}</h3>
+                            <ul className="space-y-4 text-sm text-slate-600">
+                                <li className="flex gap-3"><span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">1</span> {t.step1}</li>
+                                <li className="flex gap-3"><span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">2</span> {t.step2}</li>
+                                <li className="flex gap-3"><span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">3</span> {t.step3}</li>
+                            </ul>
+                            <div className="mt-8 pt-6 border-t border-slate-100">
+                                <h4 className="font-bold text-slate-700 mb-3">{t.uploadBtn}</h4>
+                                <div className="relative">
+                                    <input type="file" accept=".csv" onChange={handleFileUpload} className="hidden" ref={fileInputRef} />
+                                    <button onClick={() => fileInputRef.current.click()} className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl text-slate-600 font-medium hover:bg-slate-100 hover:border-blue-400 hover:text-blue-600 transition-all"><i className="fas fa-upload"></i> Click to Upload .CSV</button>
+                                    {uploadStatus && (<div className={`mt-4 p-3 rounded-lg text-sm font-medium flex items-center gap-2 animate-fade-in ${uploadStatus.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}><i className={`fas ${uploadStatus.type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}`}></i>{uploadStatus.message}</div>)}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                            <h3 className="text-lg font-bold text-slate-800 mb-4">{t.currentComps}</h3>
+                            <div className="space-y-4">
+                                <div><h4 className="text-sm font-bold text-blue-600 mb-2">{t.coreComps} ({allCompetencies.core.length})</h4><div className="flex flex-wrap gap-2">{allCompetencies.core.map(c => <span key={c} className="px-3 py-1 bg-blue-50 border border-blue-100 text-blue-700 rounded-full text-xs font-medium">{c}</span>)}</div></div>
+                                <div><h4 className="text-sm font-bold text-emerald-600 mb-2">{t.funcComps} ({allCompetencies.func.length})</h4><div className="flex flex-wrap gap-2">{allCompetencies.func.map(c => <span key={c} className="px-3 py-1 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-full text-xs font-medium">{c}</span>)}</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="flex min-h-screen text-slate-900 w-full">
+                    <Sidebar />
+                    <main className="flex-1 h-screen overflow-y-auto relative w-full">
+                        {currentView === 'org' && <OrgDashboard />}
+                        {currentView === 'team' && <TeamDashboard />}
+                        {currentView === 'individual' && <IndividualProfile />}
+                        {currentView === 'settings' && <SettingsView />}
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<CompetencySystem />);
+    </script>
+</body>
+</html>
